@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="쉼표로 적은 항목이 구슬이 되어 핀을 맞고 내려갑니다. 가장 먼저 도착한 항목이 당첨됩니다." />
+  <meta name="theme-color" content="#1a1a1a" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23333'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23f0c36a'/%3E%3C/svg%3E" />
+  <title>핀볼 룰렛</title>
+  <style>
+    :root {
+      --ink: #1c140e;
+      --cream: #f4eadc;
+      --gold: #f0c36a;
+      --gold-deep: #c8923a;
+      --panel: #242424;
+      --line: rgba(255, 255, 255, 0.14);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; min-height: 100%; }
+
+    body {
+      font-family: "Segoe UI", "Malgun Gothic", sans-serif;
+      color: var(--cream);
+      background: #1a1a1a;
+    }
+
+    .wrap {
+      width: min(1120px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 48px;
+    }
+
+    .top {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: end;
+      margin-bottom: 18px;
+    }
+
+    .eyebrow {
+      margin: 0 0 4px;
+      letter-spacing: 0.22em;
+      font-size: 12px;
+      color: var(--gold);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 5vw, 48px);
+      line-height: 1;
+      font-weight: 800;
+    }
+
+    .winner-line {
+      margin: 8px 0 0;
+      color: rgba(244, 234, 220, 0.78);
+      font-size: 16px;
+    }
+
+    .winner-line.hit {
+      color: #ffe7ad;
+      font-size: 22px;
+      font-weight: 800;
+      animation: pop 0.45s ease;
+    }
+
+    @keyframes pop {
+      from { transform: translateY(6px); opacity: 0.4; }
+      to { transform: none; opacity: 1; }
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .cabinet {
+      background: #2a2a2a;
+      border-radius: 28px;
+      padding: 16px;
+    }
+
+    canvas {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 680 / 900;
+      display: block;
+      border-radius: 18px;
+      background: #333333;
+    }
+
+    .panel {
+      position: sticky;
+      top: 16px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 16px;
+    }
+
+    .hint {
+      margin: 0 0 10px;
+      color: rgba(244, 234, 220, 0.72);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      resize: vertical;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.28);
+      color: var(--cream);
+      padding: 12px;
+      font: 15px/1.45 "Segoe UI", "Malgun Gothic", sans-serif;
+    }
+
+    textarea:focus {
+      outline: 2px solid rgba(240, 195, 106, 0.7);
+      border-color: transparent;
+    }
+
+    .quick {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font: 700 15px/1 "Segoe UI", "Malgun Gothic", sans-serif;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: 0.55; cursor: default; }
+
+    .primary {
+      flex: 1;
+      background: linear-gradient(180deg, #ffe1a0, var(--gold) 40%, var(--gold-deep));
+      color: var(--ink);
+      box-shadow: 0 8px 18px rgba(200, 146, 58, 0.28);
+    }
+
+    .ghost, .chip {
+      background: transparent;
+      color: var(--cream);
+      border: 1px solid var(--line);
+    }
+
+    .chip { padding: 8px 10px; font-size: 12px; font-weight: 650; }
+
+    .status {
+      margin: 14px 0 8px;
+      font-size: 13px;
+      color: rgba(244, 234, 220, 0.7);
+    }
+
+    ol {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 280px;
+      overflow: auto;
+    }
+
+    li {
+      display: grid;
+      grid-template-columns: 28px 14px 1fr;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    li.first {
+      background: rgba(240, 195, 106, 0.16);
+      box-shadow: inset 0 0 0 1px rgba(240, 195, 106, 0.45);
+    }
+
+    .medal { font-weight: 800; text-align: center; color: var(--gold); }
+    .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset -3px -3px 0 rgba(0,0,0,.25), inset 3px 3px 0 rgba(255,255,255,.35); }
+    li.empty {
+      display: block;
+      color: rgba(244, 234, 220, 0.45);
+      font-size: 13px;
+    }
+
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+      .panel { position: static; }
+      .top { flex-direction: column; align-items: start; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <p class="eyebrow">PINBALL PICK</p>
+        <h1>핀볼 룰렛</h1>
+        <p class="winner-line" id="winnerLine">항목을 적고 공을 떨어뜨리면, 가장 먼저 도착한 쪽이 당첨입니다.</p>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="cabinet" aria-label="핀볼 보드">
+        <canvas id="board" width="680" height="900"></canvas>
+      </section>
+
+      <aside class="panel">
+        <p class="hint">쉼표(,)로 구분해서 입력하세요. 구슬이 핀을 맞고 내려가며, 바닥에 먼저 닿는 항목이 뽑힙니다.</p>
+        <label for="names">추첨 항목</label>
+        <textarea id="names" spellcheck="false"></textarea>
+        <div class="quick">
+          <button class="chip" id="fillNames" type="button">이름 예시</button>
+          <button class="chip" id="fillFood" type="button">메뉴 예시</button>
+          <button class="chip" id="sound" type="button">소리 끄기</button>
+        </div>
+        <div class="actions">
+          <button class="primary" id="start" type="button">추첨 시작</button>
+          <button class="ghost" id="reset" type="button">정렬</button>
+        </div>
+        <p class="status" id="status">대기 중</p>
+        <ol id="ranks"><li class="empty">아직 도착한 공이 없습니다</li></ol>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const WORLD = { w: 680, h: 900 };
+    const WALL_L = 34;
+    const WALL_R = 646;
+    const FINISH_Y = 790;
+    const FLOOR_Y = 868;
+    const MAX_NAMES = 40;
+    const STORAGE_KEY = "pinball-roulette-names";
+    const SOUND_KEY = "pinball-roulette-sound";
+
+    const NAME_SAMPLE = ["민수", "지연", "하준", "서연", "도윤", "수아", "예준", "하은", "시우", "지아", "지호", "서윤"];
+    const FOOD_SAMPLE = ["김치찌개", "된장찌개", "제육볶음", "치킨", "피자", "초밥", "햄버거", "떡볶이", "파스타", "삼겹살", "비빔밥", "라멘"];
+
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const namesEl = document.getElementById("names");
+    const startBtn = document.getElementById("start");
+    const resetBtn = document.getElementById("reset");
+    const winnerLine = document.getElementById("winnerLine");
+    const statusEl = document.getElementById("status");
+    const ranksEl = document.getElementById("ranks");
+    const soundBtn = document.getElementById("sound");
+
+    const pegs = buildPegs();
+
+    let balls = [];
+    let ranking = [];
+    let state = "idle";
+    let confetti = [];
+    let acc = 0;
+    let lastTime = 0;
+    let soundOn = localStorage.getItem(SOUND_KEY) !== "off";
+    let audioCtx = null;
+    let lastPegSound = 0;
+    let rankMarkup = "";
+
+    namesEl.value = toCommaList(localStorage.getItem(STORAGE_KEY) ?? NAME_SAMPLE.join(", "));
+    updateSoundButton();
+    layoutIdle();
+    requestAnimationFrame(loop);
+
+    namesEl.addEventListener("input", () => {
+      localStorage.setItem(STORAGE_KEY, namesEl.value);
+      if (state !== "running") layoutIdle();
+    });
+
+    namesEl.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      if (event.ctrlKey || event.metaKey) {
+        begin();
+        return;
+      }
+      insertComma();
+    });
+
+    startBtn.addEventListener("click", begin);
+    resetBtn.addEventListener("click", () => layoutIdle());
+    document.getElementById("fillNames").addEventListener("click", () => fill(NAME_SAMPLE));
+    document.getElementById("fillFood").addEventListener("click", () => fill(FOOD_SAMPLE));
+    soundBtn.addEventListener("click", () => {
+      soundOn = !soundOn;
+      localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
+      updateSoundButton();
+    });
+
+    new ResizeObserver(() => fitCanvas()).observe(canvas);
+    fitCanvas();
+
+    function fill(list) {
+      namesEl.value = list.join(", ");
+      localStorage.setItem(STORAGE_KEY, namesEl.value);
+      layoutIdle();
+    }
+
+    function toCommaList(value) {
+      if (!value) return NAME_SAMPLE.join(", ");
+      if (/[,，]/.test(value)) return value;
+      const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      return lines.length > 1 ? lines.join(", ") : value;
+    }
+
+    function parseNames(text) {
+      return text
+        .split(/[,，]/)
+        .map((part) => part.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+    }
+
+    function insertComma() {
+      const start = namesEl.selectionStart ?? namesEl.value.length;
+      const end = namesEl.selectionEnd ?? namesEl.value.length;
+      const before = namesEl.value.slice(0, start).replace(/[,，\s]+$/, "");
+      const after = namesEl.value.slice(end).replace(/^[,，\s]+/, "");
+      const next = before && after ? `${before}, ${after}` : before ? `${before}, ` : after;
+      namesEl.value = next;
+      const cursor = before ? before.length + 2 : 0;
+      namesEl.setSelectionRange(cursor, cursor);
+      namesEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function updateSoundButton() {
+      soundBtn.textContent = soundOn ? "소리 끄기" : "소리 켜기";
+    }
+
+    function readNames() {
+      return parseNames(namesEl.value).slice(0, MAX_NAMES);
+    }
+
+    function radiusFor(count) {
+      let size = 18;
+      if (count > 8) size = 15;
+      if (count > 12) size = 13;
+      if (count > 20) size = 11;
+      const room = (WALL_R - WALL_L - 8 * Math.max(0, count - 1)) / (2 * count);
+      return Math.max(7, Math.min(size, room));
+    }
+
+    function colorSet(index, count) {
+      const hue = (360 / Math.max(count, 1)) * index;
+      return {
+        main: `hsl(${hue} 76% 56%)`,
+        light: `hsl(${hue} 95% 80%)`,
+        dark: `hsl(${hue} 62% 30%)`
+      };
+    }
+
+    function glyph(name) {
+      const chars = Array.from(name.trim());
+      return chars[0] || "?";
+    }
+
+    function buildPegs() {
+      const list = [];
+      const marginX = 78;
+      const startY = 188;
+      const rows = 12;
+      const cols = 9;
+      const gapY = 48;
+      const gapX = (WORLD.w - marginX * 2) / (cols - 1);
+      for (let row = 0; row < rows; row += 1) {
+        const odd = row % 2 === 1;
+        const count = odd ? cols - 1 : cols;
+        const offset = odd ? gapX / 2 : 0;
+        for (let col = 0; col < count; col += 1) {
+          list.push({
+            x: marginX + offset + col * gapX,
+            y: startY + row * gapY,
+            r: 7
+          });
+        }
+      }
+      return list;
+    }
+
+    function makeBalls(names) {
+      const count = names.length;
+      const r = radiusFor(count);
+      const gap = r * 2 + 8;
+      const perRow = Math.max(1, Math.floor((WALL_R - WALL_L - r * 2) / gap));
+      return names.map((name, index) => {
+        const row = Math.floor(index / perRow);
+        const col = index % perRow;
+        const countInRow = Math.min(perRow, count - row * perRow);
+        const rowWidth = (countInRow - 1) * gap;
+        const x0 = (WORLD.w - rowWidth) / 2;
+        return {
+          name,
+          glyph: glyph(name),
+          color: colorSet(index, count),
+          r,
+          x: x0 + col * gap,
+          y: 42 + r + row * (r * 2 + 8),
+          vx: 0,
+          vy: 0,
+          done: false,
+          rank: 0,
+          stuck: 0
+        };
+      });
+    }
+
+    function layoutIdle(message) {
+      const names = readNames();
+      balls = makeBalls(names);
+      ranking = [];
+      confetti = [];
+      state = "idle";
+      startBtn.textContent = "추첨 시작";
+      winnerLine.classList.remove("hit");
+      winnerLine.textContent = message || "항목을 적고 공을 떨어뜨리면, 가장 먼저 도착한 쪽이 당첨입니다.";
+      statusEl.textContent = names.length ? `대기 중 · ${names.length}개 항목` : "항목을 입력하세요";
+      renderRanks();
+    }
+
+    function shuffle(list) {
+      for (let i = list.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      return list;
+    }
+
+    function begin() {
+      const typed = parseNames(namesEl.value);
+      if (typed.length < 2) {
+        layoutIdle("항목을 2개 이상 입력해 주세요.");
+        return;
+      }
+      const names = typed.slice(0, MAX_NAMES);
+      balls = makeBalls(names);
+      const xs = shuffle(balls.map((ball) => ball.x));
+      balls.forEach((ball, index) => {
+        ball.x = clamp(xs[index] + (Math.random() - 0.5) * 12, WALL_L + ball.r, WALL_R - ball.r);
+        ball.vx = (Math.random() - 0.5) * 3.1;
+        ball.vy = Math.random() * 0.7;
+      });
+      ranking = [];
+      confetti = [];
+      state = "running";
+      startBtn.textContent = "다시 추첨";
+      winnerLine.classList.remove("hit");
+      const extra = typed.length > MAX_NAMES ? ` 앞에서 ${MAX_NAMES}개만 사용합니다.` : "";
+      winnerLine.textContent = `구슬이 내려가는 중입니다.${extra}`;
+      statusEl.textContent = `추첨 중 · 0/${balls.length}`;
+      renderRanks();
+      unlockAudio();
+    }
+
+    function finish(ball) {
+      if (ball.done) return;
+      ball.done = true;
+      ball.rank = ranking.length + 1;
+      ranking.push(ball);
+      if (ball.rank === 1) {
+        winnerLine.textContent = `당첨 · ${ball.name}`;
+        winnerLine.classList.add("hit");
+        spawnConfetti(ball.color);
+        fanfare();
+      } else {
+        placeTick(ball.rank);
+      }
+      statusEl.textContent = ranking.length === balls.length
+        ? `완료 · 당첨 ${ranking[0].name}`
+        : `추첨 중 · ${ranking.length}/${balls.length}`;
+      renderRanks();
+      if (ranking.length === balls.length) state = "done";
+    }
+
+    function renderRanks() {
+      const markup = ranking.length
+        ? ranking.map((ball) => `
+            <li class="${ball.rank === 1 ? "first" : ""}">
+              <span class="medal">${ball.rank}</span>
+              <span class="dot" style="background:${ball.color.main}"></span>
+              <span>${escapeHtml(ball.name)}</span>
+            </li>
+          `).join("")
+        : `<li class="empty">아직 도착한 공이 없습니다</li>`;
+      if (markup === rankMarkup) return;
+      rankMarkup = markup;
+      ranksEl.innerHTML = markup;
+    }
+
+    function escapeHtml(value) {
+      return value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    function physics() {
+      const finished = [];
+      for (const ball of balls) {
+        ball.vy += 0.19;
+        ball.vx *= 0.999;
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+
+        if (ball.x < WALL_L + ball.r) {
+          ball.x = WALL_L + ball.r;
+          if (ball.vx < 0) ball.vx = -ball.vx * 0.55;
+        } else if (ball.x > WALL_R - ball.r) {
+          ball.x = WALL_R - ball.r;
+          if (ball.vx > 0) ball.vx = -ball.vx * 0.55;
+        }
+
+        if (!ball.done) {
+          for (const peg of pegs) {
+            const impact = bounceStatic(ball, peg.x, peg.y, peg.r, 0.72);
+            if (impact > 2.3) pegSound(impact);
+          }
+        }
+
+        const speed = Math.hypot(ball.vx, ball.vy);
+        if (speed > 12) {
+          ball.vx = (ball.vx / speed) * 12;
+          ball.vy = (ball.vy / speed) * 12;
+        }
+
+        if (ball.done && ball.y < FINISH_Y) {
+          ball.y = FINISH_Y;
+          if (ball.vy < 0) ball.vy *= -0.15;
+        }
+
+        if (ball.y > FLOOR_Y - ball.r) {
+          ball.y = FLOOR_Y - ball.r;
+          if (ball.vy > 0) ball.vy = -ball.vy * 0.25;
+          ball.vx *= 0.84;
+          if (Math.abs(ball.vy) < 0.45) ball.vy = 0;
+        }
+
+        if (!ball.done && ball.y >= FINISH_Y) finished.push(ball);
+
+        if (!ball.done && ball.y < FINISH_Y) {
+          if (speed < 0.42) {
+            ball.stuck += 1;
+            if (ball.stuck > 28) {
+              ball.vx += (Math.random() - 0.5) * 1.8;
+              ball.vy += 0.8;
+              ball.stuck = 0;
+            }
+          } else {
+            ball.stuck = 0;
+          }
+        }
+      }
+
+      const everyoneDone = balls.length > 0 && balls.every((ball) => ball.done);
+      if (!everyoneDone) {
+        for (let i = 0; i < balls.length; i += 1) {
+          for (let j = i + 1; j < balls.length; j += 1) {
+            bounceBalls(balls[i], balls[j], 0.7);
+          }
+        }
+      }
+
+      finished.sort((a, b) => b.y - a.y);
+      finished.forEach(finish);
+
+      if (balls.length > 0 && balls.every((ball) => ball.done)) {
+        const left = WALL_L + 6;
+        const right = WALL_R - 6;
+        const last = Math.max(1, balls.length - 1);
+        for (const ball of balls) {
+          const target = left + ball.r + ((ball.rank - 1) / last) * (right - left - ball.r * 2);
+          const gap = target - ball.x;
+          if (Math.abs(gap) < 0.7 && Math.abs(ball.vx) < 0.4) {
+            ball.x = target;
+            ball.vx = 0;
+          } else {
+            ball.vx += gap * 0.045;
+            ball.vx *= 0.78;
+          }
+        }
+      }
+
+      for (const piece of confetti) {
+        piece.vy += 0.05;
+        piece.x += piece.vx;
+        piece.y += piece.vy;
+        piece.rot += piece.vr;
+        piece.life -= 1;
+      }
+      confetti = confetti.filter((piece) => piece.life > 0 && piece.y < WORLD.h + 20);
+    }
+
+    function bounceStatic(ball, px, py, pr, rest) {
+      let dx = ball.x - px;
+      let dy = ball.y - py;
+      let dist = Math.hypot(dx, dy);
+      const min = ball.r + pr;
+      if (dist >= min) return 0;
+      if (dist < 0.0001) {
+        dx = 0;
+        dy = -1;
+        dist = 1;
+      }
+      const nx = dx / dist;
+      const ny = dy / dist;
+      ball.x += nx * (min - dist);
+      ball.y += ny * (min - dist);
+      const vn = ball.vx * nx + ball.vy * ny;
+      if (vn < 0) {
+        ball.vx -= (1 + rest) * vn * nx;
+        ball.vy -= (1 + rest) * vn * ny;
+        return -vn;
+      }
+      return 0;
+    }
+
+    function bounceBalls(a, b, rest) {
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      let dist = Math.hypot(dx, dy);
+      const min = a.r + b.r;
+      if (dist >= min) return;
+      if (dist < 0.0001) {
+        dx = 1;
+        dy = 0;
+        dist = 1;
+      }
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = (min - dist) * 0.5;
+      a.x -= nx * overlap;
+      a.y -= ny * overlap;
+      b.x += nx * overlap;
+      b.y += ny * overlap;
+      const rvn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rvn < 0) {
+        const impulse = -(1 + rest) * rvn * 0.5;
+        a.vx -= impulse * nx;
+        a.vy -= impulse * ny;
+        b.vx += impulse * nx;
+        b.vy += impulse * ny;
+      }
+    }
+
+    function spawnConfetti(color) {
+      confetti = Array.from({ length: 70 }, (_, index) => ({
+        x: WORLD.w * (0.2 + Math.random() * 0.6),
+        y: 20 + Math.random() * 30,
+        vx: (Math.random() - 0.5) * 4.2,
+        vy: 1 + Math.random() * 2.4,
+        rot: Math.random() * Math.PI,
+        vr: (Math.random() - 0.5) * 0.25,
+        w: 6 + Math.random() * 7,
+        h: 4 + Math.random() * 3,
+        color: index % 3 === 0 ? "#ffe7ad" : color.main,
+        life: 160 + Math.random() * 40
+      }));
+    }
+
+    function fitCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 20) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(canvas.width / WORLD.w, 0, 0, canvas.height / WORLD.h, 0, 0);
+    }
+
+    function render(time) {
+      ctx.clearRect(0, 0, WORLD.w, WORLD.h);
+      ctx.fillStyle = "#333333";
+      ctx.fillRect(0, 0, WORLD.w, WORLD.h);
+
+      for (let x = 52; x < WORLD.w - 44; x += 24) {
+        const on = Math.sin(time / 180 + x * 0.15) > -0.15;
+        ctx.fillStyle = on ? "#ffe7ad" : "#6d5730";
+        ctx.beginPath();
+        ctx.arc(x, FINISH_Y, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "rgba(255, 231, 173, 0.8)";
+      ctx.font = "700 13px Segoe UI, Malgun Gothic, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FINISH", WORLD.w / 2, FINISH_Y - 12);
+
+      for (const peg of pegs) {
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.beginPath();
+        ctx.arc(peg.x + 1.5, peg.y + 2.5, peg.r, 0, Math.PI * 2);
+        ctx.fill();
+        const metal = ctx.createRadialGradient(peg.x - 2, peg.y - 2, 1, peg.x, peg.y, peg.r);
+        metal.addColorStop(0, "#fff6df");
+        metal.addColorStop(0.45, "#e7c48a");
+        metal.addColorStop(1, "#8a6428");
+        ctx.fillStyle = metal;
+        ctx.beginPath();
+        ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const ball of balls) drawBall(ball, labelVisible(ball));
+
+      for (const piece of confetti) {
+        ctx.save();
+        ctx.translate(piece.x, piece.y);
+        ctx.rotate(piece.rot);
+        ctx.fillStyle = piece.color;
+        ctx.globalAlpha = Math.max(0, piece.life / 140);
+        ctx.fillRect(-piece.w / 2, -piece.h / 2, piece.w, piece.h);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = "#c8923a";
+      ctx.fillRect(WALL_L, FLOOR_Y, WALL_R - WALL_L, 10);
+    }
+
+    function labelVisible(ball) {
+      if (balls.length > 16) return false;
+      return balls.every((other) => {
+        if (other === ball) return true;
+        return Math.hypot(other.x - ball.x, other.y - ball.y) > 74;
+      });
+    }
+
+    function drawBall(ball, showLabel) {
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.ellipse(ball.x + 2, ball.y + ball.r * 0.72, ball.r * 0.82, ball.r * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const gloss = ctx.createRadialGradient(
+        ball.x - ball.r * 0.35,
+        ball.y - ball.r * 0.4,
+        ball.r * 0.15,
+        ball.x,
+        ball.y,
+        ball.r
+      );
+      gloss.addColorStop(0, "#ffffff");
+      gloss.addColorStop(0.18, ball.color.light);
+      gloss.addColorStop(0.55, ball.color.main);
+      gloss.addColorStop(1, ball.color.dark);
+      ctx.fillStyle = gloss;
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = `800 ${Math.max(11, ball.r * 0.9)}px Segoe UI, Malgun Gothic, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(20, 12, 8, 0.55)";
+      ctx.strokeText(ball.glyph, ball.x, ball.y + 0.5);
+      ctx.fillStyle = "#fffaf2";
+      ctx.fillText(ball.glyph, ball.x, ball.y + 0.5);
+      ctx.textBaseline = "alphabetic";
+
+      if (ball.done) {
+        const badgeX = ball.x + ball.r * 0.62;
+        const badgeY = ball.y - ball.r * 0.62;
+        ctx.fillStyle = "#1c140e";
+        ctx.beginPath();
+        ctx.arc(badgeX, badgeY, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffe7ad";
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(ball.rank), badgeX, badgeY + 0.5);
+        ctx.textBaseline = "alphabetic";
+      } else if (showLabel) {
+        const text = ball.name.length > 8 ? `${Array.from(ball.name).slice(0, 8).join("")}…` : ball.name;
+        ctx.font = "700 12px Segoe UI, Malgun Gothic, sans-serif";
+        const width = ctx.measureText(text).width + 12;
+        const y = ball.y - ball.r - 16;
+        roundRect(ball.x - width / 2, y, width, 16, 8);
+        ctx.fillStyle = "rgba(8, 24, 18, 0.78)";
+        ctx.fill();
+        ctx.fillStyle = "#f4eadc";
+        ctx.fillText(text, ball.x, y + 12);
+      }
+    }
+
+    function roundRect(x, y, w, h, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    function loop(time) {
+      if (!lastTime) lastTime = time;
+      const delta = Math.min(40, time - lastTime);
+      lastTime = time;
+      if (shouldSimulate()) {
+        acc += delta;
+        let guard = 0;
+        while (acc >= 16.67 && guard < 3) {
+          physics();
+          acc -= 16.67;
+          guard += 1;
+        }
+      }
+      render(time);
+      requestAnimationFrame(loop);
+    }
+
+    function shouldSimulate() {
+      if (state === "running") return true;
+      if (state !== "done") return false;
+      return balls.some((ball) => Math.hypot(ball.vx, ball.vy) > 0.28 || ball.y < FLOOR_Y - ball.r - 0.5);
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function unlockAudio() {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new AudioContext();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+      } catch {
+        soundOn = false;
+      }
+    }
+
+    function tone(freq, dur, type, gainValue, delay) {
+      if (!soundOn || !audioCtx) return;
+      const start = audioCtx.currentTime + (delay || 0);
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(gainValue, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    }
+
+    function pegSound(impact) {
+      const now = performance.now();
+      if (now - lastPegSound < 70) return;
+      lastPegSound = now;
+      tone(220 + Math.min(140, impact * 28), 0.05, "triangle", 0.018);
+    }
+
+    function placeTick(rank) {
+      tone(520 + rank * 18, 0.08, "sine", 0.03);
+    }
+
+    function fanfare() {
+      tone(523.25, 0.12, "triangle", 0.05, 0);
+      tone(659.25, 0.12, "triangle", 0.05, 0.08);
+      tone(783.99, 0.22, "triangle", 0.06, 0.16);
+    }
+  </script>
+</body>
+</html>
